@@ -139,6 +139,18 @@ const createArticle = async () => {
     alert('Поля пустые');
     return;
   }
+  const selectedDateStr = articleForm.date;
+  if (!selectedDateStr) {
+    alert('Дата не указана');
+    return;
+  }
+  const selectedDate = new Date(selectedDateStr);
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  if (selectedDate > now) {
+    alert('Нельзя указывать дату из будущего');
+    return;
+  }
   const res = await fetch('/api/articles/create', {
     method: 'POST',
     credentials: 'include',
