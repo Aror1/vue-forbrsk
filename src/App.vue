@@ -59,46 +59,16 @@ const fetchProfile = async () => {
     isAuthenticated.value = false;
   }
 };
-
-const login = async () => {
-  try {
-    const res = await fetch('api/auth/login', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        login: authForm.login,
-        password: authForm.password,
-      }),
-    });
-
-    if (res.ok) {
-      isAuthenticated.value = true;
-      closeModal();
-      loadArticles();
-      fetchProfile();
-    } else {
-      error.value = 'Неверный логин или пароль';
-    }
-  } catch (err) {
-    error.value = 'Ошибка подключения';
+const applyFilters = () => {
+  let result = [...articles.value];
+  if (filters.author) {
+    const id = parseInt(filters.author, 10);
+    if (!isNaN(id)) result = result.filter(a => a.user_id === id);
   }
+  if (filters.dateFrom) result = result.filter(a => a.date >= filters.dateFrom);
+  if (filters.dateTo) result = result.filter(a => a.date <= filters.dateTo);
+  articles.value = result;
 };
-
-const logout = async () => {
-  try {
-    await fetch('api/auth/logout', {
-      method: 'POST',
-      credentials: 'include',
-    });
-    isAuthenticated.value = false;
-
-  } catch (err) {
-    console.error('Ошибка выхода:', err);
-    isAuthenticated.value = false;
-  }
-};
-
 
 const loadArticles = async () => {
   loading.value = true;
@@ -115,20 +85,58 @@ const loadArticles = async () => {
   }
 };
 
-const applyFilters = () => {
-  let result = [...articles.value];
-  if (filters.author) {
-    const id = parseInt(filters.author, 10);
-    if (!isNaN(id)) result = result.filter(a => a.user_id === id);
+const login = async () => {
+  if (!authForm.login.trim() || !authForm.password.trim()) {
+    alert('Поля пустые');
+    return;
   }
-  if (filters.dateFrom) result = result.filter(a => a.date >= filters.dateFrom);
-  if (filters.dateTo) result = result.filter(a => a.date <= filters.dateTo);
-  articles.value = result;
+  try {
+    const res = await fetch('api/auth/login', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        login: authForm.login,
+        password: authForm.password,
+      }),
+    });
+
+    if (res.ok) {
+      isAuthenticated.value = true;
+      closeModal();
+      loadArticles();
+      fetchProfile();
+      alert('Вы успешно вошли в систему!');
+    } else {
+      error.value = 'Неверный логин или пароль';
+    }
+  } catch (err) {
+    error.value = 'Ошибка подключения к серверу';
+  }
+};
+
+const logout = async () => {
+  try {
+    await fetch('api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+    });
+    isAuthenticated.value = false;
+    alert('Вы успешно вышли из системы.');
+  } catch (err) {
+    console.error('Ошибка выхода:', err);
+    isAuthenticated.value = false;
+    alert('Произошла ошибка при выходе.');
+  }
 };
 
 const createArticle = async () => {
   if (!isAuthenticated.value) {
     openModal();
+    return;
+  }
+  if (!articleForm.article_title.trim() || !articleForm.article_desc.trim()) {
+    alert('Поля пустые');
     return;
   }
   const res = await fetch('/api/articles/create', {
@@ -141,9 +149,11 @@ const createArticle = async () => {
     articleForm.article_title = '';
     articleForm.article_desc = '';
     articleForm.date = new Date().toISOString().split('T')[0];
-    loadArticles();
+    await loadArticles();
+    alert('Статья успешно создана!');
   } else {
-    alert('Ошибка создания статьи');
+    const errMsg = await res.text();
+    alert('Ошибка создания статьи: ' + (errMsg || 'неизвестная ошибка'));
   }
 };
 
@@ -156,13 +166,20 @@ const updateArticle = async (id: number) => {
   if (title === null) return;
   const desc = prompt('Новое описание:');
   if (desc === null) return;
-  await fetch(`/api/articles/update/${id}`, {
+
+  const res = await fetch(`/api/articles/update/${id}`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ article_title: title, article_desc: desc }),
   });
-  loadArticles();
+
+  if (res.ok) {
+    await loadArticles();
+    alert('Статья успешно обновлена!');
+  } else {
+    alert('Не удалось обновить статью.');
+  }
 };
 
 const deleteArticle = async (id: number) => {
@@ -170,12 +187,19 @@ const deleteArticle = async (id: number) => {
     openModal();
     return;
   }
-  if (!confirm('Удалить статью?')) return;
-  await fetch(`/api/articles/delete/${id}`, {
+  if (!confirm('Удалить статью? Это действие нельзя отменить.')) return;
+
+  const res = await fetch(`/api/articles/delete/${id}`, {
     method: 'DELETE',
     credentials: 'include',
   });
-  loadArticles();
+
+  if (res.ok) {
+    await loadArticles();
+    alert('Статья успешно удалена.');
+  } else {
+    alert('Не удалось удалить статью.');
+  }
 };
 
 onMounted(async () => {
@@ -186,7 +210,6 @@ onMounted(async () => {
 
 <template>
   <div id="app">
-    <!-- HEADER -->
     <header class="site-header">
       <div class="container">
         <div class="header-content">
@@ -231,7 +254,7 @@ onMounted(async () => {
           </div>
         </section>
 
-        <!-- Список статей -->
+        <!-- статьи -->
         <section class="articles-section">
           <h2>Все статьи</h2>
           <div v-if="loading" class="text-center">...</div>
